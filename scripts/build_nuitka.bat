@@ -5,27 +5,32 @@ echo ===================================================
 echo [MindReport] Starting Nuitka Single-File Build (Windows x64)
 echo ===================================================
 
-:: 1. Force Temp and Cache to Z: drive to prevent C: disk full (C: space is tight)
+:: 1. Temp on Z: (C: space is tight); object cache (ccache/clcache) on local fast
+::    disk so re-runs reuse compiled objects instead of rebuilding from scratch.
 set "REPO_ROOT=%~dp0.."
 cd /d "%REPO_ROOT%"
 set "TEMP=%REPO_ROOT%\.tmp"
 set "TMP=%REPO_ROOT%\.tmp"
-set "NUITKA_CACHE_DIR=%REPO_ROOT%\.tmp\nuitka_cache"
+set "NUITKA_CACHE_DIR=%SystemDrive%\nuitka_cache"
 
 if not exist "%TEMP%" mkdir "%TEMP%"
 if not exist "%NUITKA_CACHE_DIR%" mkdir "%NUITKA_CACHE_DIR%"
 if not exist "dist" mkdir "dist"
 
-:: 2. Initialize MSVC 64-bit compiler environment
-set "VCVARS=C:\Program Files (x86)\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat"
+:: 2. Initialize MSVC x64 + Windows SDK. Prefer VS2022 (cl supports C11) and pass
+::    the shared Windows SDK version so Nuitka builds the onefile bootstrap with cl
+::    rather than falling back to gcc (which yields a broken side-by-side manifest).
+set "WINSDK=10.0.22621.0"
+set "VCVARS=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+if not exist "%VCVARS%" set "VCVARS=C:\Program Files (x86)\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat"
 if exist "%VCVARS%" (
-    echo [MindReport] Initializing MSVC x64 build tools...
-    call "%VCVARS%"
+    echo [MindReport] Initializing MSVC x64 build tools: %VCVARS% %WINSDK%
+    call "%VCVARS%" %WINSDK%
 ) else (
     echo [MindReport Warning] vcvars64.bat not found at default location, relying on existing PATH.
 )
 
-:: 3. Run Nuitka compilation
+:: 3. Run Nuitka compilation (ccache left enabled for incremental re-runs)
 echo [MindReport] Compiling MindReport with Nuitka into standalone onefile exe...
 python -m nuitka ^
   --standalone ^
@@ -34,6 +39,8 @@ python -m nuitka ^
   --output-dir=dist ^
   --output-filename=MindReport.exe ^
   --windows-console-mode=force ^
+  --jobs=%NUMBER_OF_PROCESSORS% ^
+  --nofollow-import-to=numpy ^
   --include-package=src.MindReport ^
   --include-package=docx ^
   --include-package=docxtpl ^
