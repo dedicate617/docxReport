@@ -238,6 +238,12 @@ SQL 中通过 `[%变量名%]` 引用：
 SELECT * FROM LYO1_LYO_Header WHERE BatchNo = '[%BatchNo%]' AND LineNo = '[%LineNo%]'
 ```
 
+> [!IMPORTANT]
+> **图表开关变量 `linechart`**：模板中的工艺曲线（Section6:History trend）被 Jinja 条件 `{% if Variables.linechart=="true" %}` 门控。若 `-r` 未传 `linechart=true`，渲染时整段图表会被移除（Word 与 PDF 都不含曲线）。需要曲线时务必附加该变量：
+> ```powershell
+> -r "BatchNo=batch_001;linechart=true"
+> ```
+
 ### 4.3 仅生成数据 JSON 进行联调诊断
 直接调用 `CrossReportRunner.exe` 进行 SQL 查询与时序规整验证：
 ```powershell
@@ -454,3 +460,20 @@ print(cat.findall('c:strCache/c:pt', NS)[0].find('c:v', NS).text)  # 2026-10-17 
 ```
 
 `ptCount` 等于抽样后的值行数、`c:f` 范围扩展到 `$N+1`、首标签为真实 `RecordTime`，即表明图表已随批次数据更新。
+
+### 7.6 启用图表的完整调用示例
+
+曲线受 `Variables.linechart` 门控（见 4.2），且 PDF 保真需 Office/LibreOffice（见 7.4）。含曲线的完整调用：
+
+```powershell
+.\dist\MindReport.exe `
+  -d "assets/BatchManagerDemo/Report/LYO.docx" `
+  -s "assets/BatchManagerDemo/Report/LYO.dsdef" `
+  -a "DSName=LYO1;DBType=4;DBPath=tests/data/lyo_test.db" `
+  -r "BatchNo=batch_001;linechart=true" `
+  -f "output/LYO_lo_chart.pdf"
+```
+
+* 缺少 `linechart=true` → 产物只有表格、无 Section6 曲线。
+* 仅有 Chrome/Edge 时 PDF 不含曲线；安装 LibreOffice（或 Word/WPS）后自动优先选用，PDF 才含工艺曲线。
+* 参考产物：`output/LYO_lo_chart.pdf`（LibreOffice 渲染，7 页，含 6-1 AFD-1 与 6-2 ProductTemp 两图，横轴为真实批次 RecordTime）。
