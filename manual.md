@@ -254,3 +254,136 @@ bin\win-x64\CrossReportRunner.exe `
 .\scripts\build_nuitka.bat
 ```
 输出的可执行文件将自动刷新到 [`dist\MindReport.exe`](file:///Z:/E/docxReport/dist/MindReport.exe)。
+
+> [!NOTE]
+> 打包脚本会自动检测本机 Visual Studio（vswhere 优先，回退常见版本）与最新 Windows SDK，并以本地磁盘对象缓存 + 并行编译支持增量重打包；无需手工指定 VS 路径或 SDK 版本。
+
+---
+
+## 五、端到端流程与组件
+
+从设计文件到最终 PDF 的完整数据流：
+
+```text
+[设计阶段]  MES 报表设计器 → *.dsdef (XML 数据集定义)    Word/WPS → *.docx (Jinja2 模板)
+                 │                                            │
+[1 查询]  CrossReportRunner (.NET 8)   ← -s dsdef  -a dspara  -r vpara
+    DsDefParser 解析 <Table>/<Sql>/<Sampling>/<Union>
+    DbConnectionConfig + DbFactory 建立连接（5 类纯托管驱动）
+    SqlParameterResolver 替换 [%BatchNo%] / [#ParentField#]
+    执行 SQL → SamplingEngine 时序抽样 → UnionManager 合并 + 排序
+    StreamSerializer：紧凑 JSON 经 GZip 写 stdout（零磁盘中转）
+                 │  stdout gzip
+[2 解压/建上下文]  RunnerLauncher 启动二进制 + gzip.decompress + json.loads → payload
+    ContextBuilder：{Variables, 表名:[LazyRowProxy,…]}  ← Jinja2 上下文
+                 │
+[3 渲染]  DocxRenderer (docxtpl)
+    ChartUpdater 先重写内嵌 Excel 与图表 c:cat/c:val 缓存
+    jinja2.Environment(filters.datetimefmt) → tpl.render → *_autogen.docx
+                 │
+[4 转 PDF]  PdfRouter：Office/WPS COM > LibreOffice > Chrome(mammoth→HTML→headless) > Univer 兜底
+                 ▼
+               *.pdf
+```
+
+| 阶段 | 关键文件 | 产物 |
+| :--- | :--- | :--- |
+| 查询 | `src/CrossReportRunner/Program.cs`、`Parsers/DsDefParser.cs`、`Engine/*`、`Serialization/StreamSerializer.cs` | stdout Gzip JSON |
+| 调度/解压 | `src/MindReport/runner_launcher.py` | payload dict |
+| 上下文 | `src/MindReport/context_builder.py` | Jinja2 context |
+| 渲染 + 图表 | `src/MindReport/docx_renderer.py`、`chart_updater.py` | `*_autogen.docx` |
+| PDF | `src/MindReport/pdf_router.py` | `*.pdf` |
+| 主入口 | `src/MindReport/main.py`（`run_report_pipeline`） | 退出码 |
+
+**管道 payload 结构**（`CrossReportRunner` 输出、`RunnerLauncher` 解压后）：
+
+```json
+{
+  "Tables": {
+    "LYO1_LYO_ProcessValue": {
+      "Columns": ["RecordTime", "TE201", "..."],
+      "Rows": [["2026-10-17 08:00:00", -45.0, "..."]]
+    }
+  },
+  "Variables": { "BatchNo": "batch_001" }
+}
+```
+
+---
+
+## 六、程序化调用方式（供其他工具集成）
+
+除第一/三章的命令行用法外，还可通过以下方式把本管线嵌入其他程序。
+
+### 6.1 Python API（直接调用主入口）
+
+```python
+from pathlib import Path
+from src.MindReport.main import run_report_pipeline
+
+code = run_report_pipeline(
+    base_dir=Path("."),                       # 项目根目录（用于定位 runner 二进制）
+    docxtpl="LYO.docx",                       # Word Jinja2 模板
+    dsdef="LYO.dsdef",                        # 数据集定义
+    dspara="DSName=LYO1;DBType=4;DBPath=lyo.db",
+    vpara="BatchNo=batch_001",
+    pdfpath="out/LYO.pdf",                    # 可选；为空则只产 *_autogen.docx
+)
+# code: 0 成功 / 1 管线异常 / 2 无可用 PDF 引擎
+```
+
+### 6.2 仅用 C# 数据引擎 + 管道协议（自定义渲染端）
+
+`CrossReportRunner` 可独立运行，通过 stdout 输出 Gzip 压缩的紧凑 JSON，供任意语言的渲染端消费：
+
+```powershell
+bin\win-x64\CrossReportRunner.exe `
+  -s "LYO.dsdef" -a "DSName=LYO1;DBType=4;DBPath=lyo.db" -r "BatchNo=batch_001" `
+  --output-mode=pipe-gzip
+```
+
+Python 消费示例：
+
+```python
+import subprocess, gzip, json
+
+cmd = [runner_exe, "--dsdef=LYO.dsdef", "--dspara=DSName=LYO1;DBType=4;DBPath=lyo.db",
+       "--vpara=BatchNo=batch_001", "--output-mode=pipe-gzip"]
+p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+out, err = p.communicate()
+if p.returncode != 0:
+    raise RuntimeError(err.decode("utf-8", "ignore"))
+payload = json.loads(gzip.decompress(out))   # 喂给自己的渲染器
+```
+
+* `--output-mode=pipe-gzip`（默认）：Gzip JSON 直接写 stdout，零磁盘 I/O。
+* `--export-json=PATH`：额外落盘一份 JSON，便于离线排查（见 4.3）。
+* 参数别名：`-s/--dsdef`、`-a/--dspara`、`-r/--vpara`。
+
+### 6.3 仅做 DOCX → PDF 转换（已有 Word 文件）
+
+```python
+from src.MindReport.pdf_router import PdfRouter
+
+ok = PdfRouter.convert_docx_to_pdf(
+    "LYO_autogen.docx", "LYO.pdf",
+    force_engine="auto",   # auto / office / libreoffice / chrome / univer
+)
+engine = PdfRouter.detect_engine()   # 返回当前可用引擎名或 None
+```
+
+### 6.4 退出码规范
+
+| 程序 | 码 | 含义 |
+| :--- | :---: | :--- |
+| MindReport | `0` | 成功生成 Word（及 PDF，若指定 `-f`） |
+| MindReport | `1` | 管线异常（查询/渲染失败等） |
+| MindReport | `2` | 无可用 PDF 引擎；`*_autogen.docx` 仍完整保留 |
+| CrossReportRunner | `0` | 查询成功 |
+| CrossReportRunner | `2` | `.dsdef` 文件不存在或非法 |
+| CrossReportRunner | `4` | 数据库连接/SQL 执行/抽样异常 |
+
+### 6.5 图表更新与 PDF 保真注意事项
+
+* `ChartUpdater` 会用抽样后的时序数据重写 Word 内嵌 Excel 数据点与图表 `c:cat`/`c:val` 缓存，并按内联形状 `descr` 中的 `segment=N` 设置主刻度间隔；分类轴直接使用真实 `RecordTime`，不改动轴样式与序列配色。
+* **Chrome/Edge 兜底**经 `mammoth → HTML → headless` 导出，**PDF 中不会包含 Word 内嵌图表**；如需工艺曲线在 PDF 中保真，请走 **Office/WPS COM** 或 **LibreOffice** 路径（安装其中之一即可被自动优先选用）。
