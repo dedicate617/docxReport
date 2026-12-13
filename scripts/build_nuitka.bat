@@ -17,17 +17,50 @@ if not exist "%TEMP%" mkdir "%TEMP%"
 if not exist "%NUITKA_CACHE_DIR%" mkdir "%NUITKA_CACHE_DIR%"
 if not exist "dist" mkdir "dist"
 
-:: 2. Initialize MSVC x64 + Windows SDK. Prefer VS2022 (cl supports C11) and pass
-::    the shared Windows SDK version so Nuitka builds the onefile bootstrap with cl
-::    rather than falling back to gcc (which yields a broken side-by-side manifest).
-set "WINSDK=10.0.22621.0"
-set "VCVARS=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-if not exist "%VCVARS%" set "VCVARS=C:\Program Files (x86)\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat"
-if exist "%VCVARS%" (
-    echo [MindReport] Initializing MSVC x64 build tools: %VCVARS% %WINSDK%
-    call "%VCVARS%" %WINSDK%
+:: 2. Auto-detect the MSVC x64 toolchain and Windows SDK (no hardcoded paths).
+::    Prefer the newest Visual Studio that has the VC tools (via vswhere); fall
+::    back to scanning common editions. Then pick the newest installed Windows
+::    SDK and pass it to vcvars64 so Nuitka builds the onefile bootstrap with cl
+::    even when the SDK is not integrated into that VS instance.
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VSINSTALL="
+set "VCVARS="
+if exist "%VSWHERE%" (
+    for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+)
+if defined VSINSTALL (
+    if exist "!VSINSTALL!\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=!VSINSTALL!\VC\Auxiliary\Build\vcvars64.bat"
+)
+if not defined VCVARS (
+    for %%E in (2022 2019 2017) do (
+        for %%P in ("Program Files" "Program Files (x86)") do (
+            for %%V in (Community Professional Enterprise BuildTools) do (
+                if not defined VCVARS (
+                    if exist "C:\%%~P\Microsoft Visual Studio\%%E\%%V\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=C:\%%~P\Microsoft Visual Studio\%%E\%%V\VC\Auxiliary\Build\vcvars64.bat"
+                )
+            )
+        )
+    )
+)
+
+set "WINSDK="
+set "KITSBIN=%ProgramFiles(x86)%\Windows Kits\10\bin"
+if exist "%KITSBIN%" (
+    for /f "tokens=*" %%d in ('dir /b /ad "%KITSBIN%\10.0.*" 2^>nul') do (
+        if exist "%KITSBIN%\%%d\x64\rc.exe" set "WINSDK=%%d"
+    )
+)
+
+if defined VCVARS (
+    if defined WINSDK (
+        echo [MindReport] Initializing MSVC x64: !VCVARS! SDK=!WINSDK!
+        call "!VCVARS!" !WINSDK!
+    ) else (
+        echo [MindReport] Initializing MSVC x64: !VCVARS! default SDK
+        call "!VCVARS!"
+    )
 ) else (
-    echo [MindReport Warning] vcvars64.bat not found at default location, relying on existing PATH.
+    echo [MindReport Warning] No Visual Studio C++ toolchain found, relying on existing PATH.
 )
 
 :: 3. Run Nuitka compilation (ccache left enabled for incremental re-runs)
