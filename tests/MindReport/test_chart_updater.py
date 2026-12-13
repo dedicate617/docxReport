@@ -171,7 +171,7 @@ def test_chart1_and_chart2_updated():
     ws = load_workbook(io.BytesIO(emb1.blob)).worksheets[0]
     assert ws['A2'].value == '2026-10-17 08:00:00'
     assert ws['B2'].value == 0.08
-    assert ws.max_row == 16
+    assert ws['A16'].value == '2026-10-17 08:14:00'
     assert ws['A17'].value is None
     times = [ws.cell(row=r, column=1).value for r in range(2, 17)]
     assert len(set(times)) == 15

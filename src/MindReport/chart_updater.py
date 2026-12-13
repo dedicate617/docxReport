@@ -190,8 +190,11 @@ def _rewrite_num_cache(numRef, values: List[Optional[float]]):
 
 def _write_workbook(ws, cat_letter: str, cat_values: List[str],
                     series_by_letter: Dict[str, List[Optional[float]]], n: int):
-    if ws.max_row >= 2:
-        ws.delete_rows(2, ws.max_row - 1)
+    # Overwrite in place and blank stale rows. Do NOT delete_rows: restructuring
+    # the sheet breaks LibreOffice's chart import, which relies on the original
+    # workbook layout/dimension.
+    max_row = ws.max_row
+    max_col = ws.max_column
     cat_ci = column_index_from_string(cat_letter)
     for i in range(n):
         ws.cell(row=i + 2, column=cat_ci).value = cat_values[i]
@@ -199,6 +202,9 @@ def _write_workbook(ws, cat_letter: str, cat_values: List[str],
         ci = column_index_from_string(letter)
         for i in range(n):
             ws.cell(row=i + 2, column=ci).value = vals[i] if i < len(vals) else None
+    for r in range(n + 2, max_row + 1):
+        for c in range(1, max_col + 1):
+            ws.cell(row=r, column=c).value = None
 
 
 class ChartUpdater:
