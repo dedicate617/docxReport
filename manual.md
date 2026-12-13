@@ -387,3 +387,70 @@ engine = PdfRouter.detect_engine()   # 返回当前可用引擎名或 None
 
 * `ChartUpdater` 会用抽样后的时序数据重写 Word 内嵌 Excel 数据点与图表 `c:cat`/`c:val` 缓存，并按内联形状 `descr` 中的 `segment=N` 设置主刻度间隔；分类轴直接使用真实 `RecordTime`，不改动轴样式与序列配色。
 * **Chrome/Edge 兜底**经 `mammoth → HTML → headless` 导出，**PDF 中不会包含 Word 内嵌图表**；如需工艺曲线在 PDF 中保真，请走 **Office/WPS COM** 或 **LibreOffice** 路径（安装其中之一即可被自动优先选用）。
+
+---
+
+## 七、图表报表示例与配置
+
+本章以 `LYO` 冻干报表为例，说明含图表的模板、图表内部配置、生成产物与 PDF 保真前提。
+
+### 7.1 含图表的 docx 清单
+
+| 文件 | 说明 | 图表分类点数 |
+| :--- | :--- | :---: |
+| `assets/BatchManagerDemo/Report/LYO.docx` | **原始模板**：2 个图表，分类轴为占位数据（"time 1..4"） | 4（占位） |
+| `assets/BatchManagerDemo/Report/LYO1.docx` | 模板变体：轴 ID 不同，图表结构相同 | 4 |
+| `assets/BatchManagerDemo/Report/LYO_autogen.docx` | **管线生成产物**：图表已用真实抽样数据重写 | 15（真实） |
+| `tests/data/lyo_chart_template.docx` | 测试夹具（`LYO.docx` 副本，已纳入版本控制） | 4 |
+
+### 7.2 图表内部配置
+
+**chart1.xml — 真空 + 搁板/产品温度（双值轴）**
+* 4 条序列：`VacuumSetpoint`（左值轴 `ubar`）、`ShelfTemp` / `TE201` / `TE202`（右值轴 `℃`）
+* 轴：`dateAx`（标题 `Data/Time(YYYY-M-D HH:MM:SS)`）+ 左 `valAx(ubar)` + 右 `valAx(℃)` + 隐藏 `catAx`（`delete=1`）
+* 内嵌工作簿：`word/embeddings/Microsoft_Excel_Worksheet1.xlsx`
+
+**chart2.xml — 产品温度探针**
+* 10 条序列：`TE101` … `TE110`
+* 轴：`dateAx` + 单 `valAx(℃)`
+* 内嵌工作簿：`word/embeddings/Microsoft_Excel_Worksheet2.xlsx`
+
+**两图共同配置**
+* 内联形状 `descr="segment=10"`：主刻度间隔来源。`ChartUpdater` 按 `interval=ceil(点数/segment)` 在非刻度位置置空分类标签（末点恒保留），15 点时段刻度落在 idx `{0,2,4,6,8,10,12,14}`。
+* 分类轴公式：模板 `Sheet1!$A$2:$A$5`（4 点）→ 生成后 `Sheet1!$A$2:$A$16`（15 点真实 `RecordTime`）。
+* 序列名编码为 `LYO1_LYO_ProcessValue.<列名>`，与内嵌 Excel 第一行表头一致，`ChartUpdater` 据此把 payload 列绑定到对应序列。
+* `c:externalData/autoUpdate=0`：Word 直接按缓存渲染，因此重写 `c:cat`（`strCache`）与 `c:val`（`numCache`）即可更新曲线；轴样式、序列配色、marker/smooth 均不改动。
+
+### 7.3 导出的 PDF 清单
+
+| 文件 | 来源 | 是否含图表 |
+| :--- | :--- | :---: |
+| `assets/BatchManagerDemo/Report/LYO.pdf` | 2019 原设计器导出（参考样张，535KB） | **含完整工艺曲线** |
+| `output/LYO_flow_demo.pdf` | 源码全链路演示 | 否（Chrome 兜底） |
+| `output/LYO_exe_check.pdf` | 打包 exe 验证 | 否（Chrome 兜底） |
+| `output/LYO_chart_check.pdf` | ChartUpdater 源码验证 | 否（Chrome 兜底） |
+| `output/LYO_Report.pdf` / `LYO_Nuitka_Report.pdf` | 历史运行 | 否 |
+
+### 7.4 PDF 保真前提
+
+> [!IMPORTANT]
+> 图表数据虽已正确写入 `*_autogen.docx`，但 **Chrome/Edge 兜底路径（mammoth→HTML）不会把 Word 内嵌图表渲染进 PDF**。要在 PDF 中看到工艺曲线，运行机器须安装 **Word/WPS** 或 **LibreOffice**（`PdfRouter` 会按 `Office > LibreOffice > Chrome` 自动优先选用）。仅含 Chrome 的机器只能得到不含图表的 PDF，此时 Word 产物仍完整保真。
+
+### 7.5 验证图表是否已更新
+
+检查生成的 `*_autogen.docx`（本质是 zip）内图表缓存即可：
+
+```python
+import zipfile
+from lxml import etree
+NS = {'c': 'http://schemas.openxmlformats.org/drawingml/2006/chart'}
+z = zipfile.ZipFile('assets/BatchManagerDemo/Report/LYO_autogen.docx')
+t = etree.fromstring(z.read('word/charts/chart1.xml'))
+ser = t.xpath('.//c:plotArea/c:lineChart/c:ser', namespaces=NS)[0]
+cat = ser.find('c:cat/c:strRef', NS)
+print(cat.find('c:f', NS).text)                                  # Sheet1!$A$2:$A$16
+print(cat.find('c:strCache/c:ptCount', NS).get('val'))           # 15
+print(cat.findall('c:strCache/c:pt', NS)[0].find('c:v', NS).text)  # 2026-10-17 08:00:00
+```
+
+`ptCount` 等于抽样后的值行数、`c:f` 范围扩展到 `$N+1`、首标签为真实 `RecordTime`，即表明图表已随批次数据更新。
