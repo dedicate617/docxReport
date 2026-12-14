@@ -6,19 +6,19 @@
 优先级顺序：P0 = C9 + D11；P1 = A1/A2/A4 + C10；P2 = B7（CI 可验证部分）；受阻 = A3 / B5 / B6 / B8 / D12（需外部资源或决策）。
 
 ## P0 — 立即实施
-- [ ] **C9 Section3 参数表数值列渲染为 "None"**
+- [x] **C9 Section3 参数表数值列渲染为 "None"**
   - 根因：Union 给所有行追加 `Message` 列（值行为 None）。模板用 `{% if r.Message is defined %}` 判断日志行；
     `LazyRowProxy` 对 None 仍返回属性 → `is defined` 为真 → 值行误入 Message 分支（colspan + None），数值分支被跳过。
   - 修复：`LazyRowProxy.__getattr__` 对映射值为 None 时抛 `AttributeError`（Jinja 视为 undefined）：
     值行 `Message is defined` 为假 → 走数值分支；空值渲染为空白而非 "None"。
   - 回归测试：值行/日志行分支选择 + None 渲染空白。
-- [ ] **D11 推送本地 commit 到 origin/main**（含本轮新 fix）。
+- [x] **D11 推送本地 commit 到 origin/main**（含本轮新 fix）。
 
 ## P1 — 规范落地
-- [ ] **A1 §6.2 日志审计与脱敏**：统一 `md.log`（保留 stderr）；对 `--dspara` 的 `Password`/`User` 等敏感字段脱敏后再记录。
-- [ ] **A2 §6.1 退出码 0–6**：main 细分 1(参数)/2(dsdef)/5(渲染)/6(PDF 双引擎失败)；runner 细分 2(dsdef)/3(连接)/4(SQL/抽样)。
-- [ ] **A4 requirements.txt 补依赖**：`mammoth`（Chrome 兜底）、`pywin32`（Office COM，仅 Windows）。
-- [ ] **C10 LO 隔离自动化回归测试**：mock subprocess 验证独立 UserInstallation、锁串行、重试与 %PDF 校验。
+- [x] **A1 §6.2 日志审计与脱敏**：统一 `md.log`（保留 stderr）；对 `--dspara` 的 `Password`/`User` 等敏感字段脱敏后再记录。
+- [x] **A2 §6.1 退出码 0–6**：main 细分 1(参数)/2(dsdef)/5(渲染)/6(PDF 双引擎失败)；runner 细分 2(dsdef)/3(连接)/4(SQL/抽样)。
+- [x] **A4 requirements.txt 补依赖**：`mammoth`（Chrome 兜底）、`pywin32`（Office COM，仅 Windows）。
+- [x] **C10 LO 隔离自动化回归测试**：mock subprocess 验证独立 UserInstallation、锁串行、重试与 %PDF 校验。
 
 ## P2 — CI 可验证的跨平台项（本轮评估后转为受阻）
 - [ ] **B7 干净 Linux 免 .NET 运行**：裸 container（ubuntu:22.04）跑 actions/checkout 需 node 运行时，基础镜像不带，方案脆弱；需带 node 的 clean-linux 镜像或真机，转受阻。
@@ -29,6 +29,9 @@
 - [ ] **B6 ARM32/ARM64 50k+ 行峰值内存 ≤80MB / 零磁盘 I/O**：需 ARM 真机或 qemu 压测环境。
 - [ ] **B8 SQL Server/MySQL/Pg/Oracle 真库端到端**：需真实数据库实例。
 - [ ] **D12 未跟踪文件入库决策**：`MindReport.py`(旧v1)/`assets/`(132MB)/`mindreport_readme.txt` 入库 vs LFS vs ignore，需用户决策。
+
+## 实施记录
+- C9=b605a5e；A1/A2/A4/C10=a063847；D11 推送 c337e64..a063847。Python 30 passed、.NET 7 passed。
 
 ## 验证
 - 每步跑对应 pytest；C9 用含 if/else 分支的模板回归；A1/A2 用单元/集成断言；B7 由 CI container job 验证。
