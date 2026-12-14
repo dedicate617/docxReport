@@ -68,10 +68,6 @@ public class Program
             foreach (var tableDef in reportDef.Tables)
             {
                 var tableData = QueryTable(connection, tableDef, variables);
-                if (tableDef.EnableSampling)
-                {
-                    tableData = SamplingEngine.ApplySampling(tableData, tableDef);
-                }
                 payload.Tables[tableDef.Name] = tableData;
             }
 
@@ -117,6 +113,8 @@ public class Program
         for (int i = 0; i < reader.FieldCount; i++)
             data.Columns.Add(reader.GetName(i));
 
+        var sampler = def.EnableSampling ? new StreamingSampler(data.Columns, def) : null;
+
         while (reader.Read())
         {
             var row = new List<object?>(reader.FieldCount);
@@ -124,7 +122,8 @@ public class Program
             {
                 row.Add(reader.IsDBNull(i) ? null : reader.GetValue(i));
             }
-            data.Rows.Add(row);
+            if (sampler == null || sampler.Keep(row))
+                data.Rows.Add(row);
         }
 
         return data;

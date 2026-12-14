@@ -38,7 +38,7 @@ public static class SamplingEngine
         return result;
     }
 
-    private static TimeSpan GetInterval(TimeUnit unit, int distance) => unit switch
+    internal static TimeSpan GetInterval(TimeUnit unit, int distance) => unit switch
     {
         TimeUnit.Second => TimeSpan.FromSeconds(distance),
         TimeUnit.Minute => TimeSpan.FromMinutes(distance),
@@ -48,4 +48,42 @@ public static class SamplingEngine
         TimeUnit.Year => TimeSpan.FromDays(distance * 365),
         _ => TimeSpan.FromSeconds(distance)
     };
+}
+
+/// <summary>
+/// Per-row sampling filter so callers can discard non-sampled rows while reading
+/// the data reader, keeping only sampled rows in memory (low-memory acceptance).
+/// </summary>
+public sealed class StreamingSampler
+{
+    private readonly int _timeColIdx;
+    private readonly TimeSpan _interval;
+    private DateTime? _last;
+
+    public StreamingSampler(IReadOnlyList<string> columns, DsTableDefinition def)
+    {
+        _timeColIdx = -1;
+        for (int i = 0; i < columns.Count; i++)
+        {
+            if (columns[i].Equals(def.SamplingField, StringComparison.OrdinalIgnoreCase))
+            {
+                _timeColIdx = i;
+                break;
+            }
+        }
+        _interval = SamplingEngine.GetInterval(def.TimeUnit, def.SamplingDistance);
+    }
+
+    public bool Keep(List<object?> row)
+    {
+        if (_timeColIdx < 0) return true;
+        var s = row[_timeColIdx]?.ToString();
+        if (string.IsNullOrEmpty(s) || !DateTime.TryParse(s, out var t)) return false;
+        if (!_last.HasValue || t - _last.Value >= _interval)
+        {
+            _last = t;
+            return true;
+        }
+        return false;
+    }
 }
