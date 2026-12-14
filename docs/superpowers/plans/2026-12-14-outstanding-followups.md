@@ -26,7 +26,7 @@
 ## 受阻 / 需外部资源或决策（本环境无法完成，记录待办）
 - [ ] **A3 Univer 真实无头适配器**：现为占位 stub（exit 10）。需 Univer Exchange 服务/授权，外部依赖，暂保留降级链。
 - [ ] **B5 抽样输出与 LYO.xml/LYO.json 逐字段一致**：需原始生产数据源（现测试库为合成数据），无法比对。
-- [x] **B6 已在 ARM32 真机(192.167.100.188, /mnt/sdx/dev/docxReport)实测**：零磁盘 I/O 达标(new_files=[])；50k 行抽样 834 行峰值 93.07MB、1 行基线 90.29MB → **>80MB 未达标**，下限为自包含单文件运行时/bundle 映射；流式采样已使内存不随 raw 行数增长(50k 仅 +3MB)。进一步降基线需 PublishTrimmed/部署形态调整，待决策。
+- [x] **B6 已在 ARM32 真机(192.167.100.188, /mnt/sdx/dev/docxReport)实测**：零磁盘 I/O 达标(new_files=[])；50k 行抽样 834 行峰值 93.07MB、1 行基线 90.29MB → **>80MB 未达标**，下限为自包含单文件运行时/bundle 映射；流式采样已使内存不随 raw 行数增长(50k 仅 +3MB)。用户决策：**接受现状并修订规范**——§7.2 已修订为 ARM32 自包含单文件 ≤100MB（实测 93.07MB 达标），≤80MB 仅适用裁剪/框架依赖形态。B6 关闭。
 - [ ] **B8 SQL Server/MySQL/Pg/Oracle 真库端到端**：需真实数据库实例。
 - [x] **D12 未跟踪文件**：用户决策采用 **ignore**；已加入 .gitignore（/MindReport.py、/mindreport_readme.txt、/assets/）。
 
