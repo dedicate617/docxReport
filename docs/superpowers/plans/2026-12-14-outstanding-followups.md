@@ -21,7 +21,7 @@
 - [x] **C10 LO 隔离自动化回归测试**：mock subprocess 验证独立 UserInstallation、锁串行、重试与 %PDF 校验。
 
 ## P2 — CI 可验证的跨平台项（本轮评估后转为受阻）
-- [ ] **B7 干净 Linux 免 .NET 运行**：裸 container（ubuntu:22.04）跑 actions/checkout 需 node 运行时，基础镜像不带，方案脆弱；需带 node 的 clean-linux 镜像或真机，转受阻。
+- [x] **B7 干净 Linux 免 .NET 运行**：已在 ARM32 真机(Raspbian 10 buster, armv7l, 192.167.100.188)验证——PATH 无 dotnet、DOTNET_ROOT unset、ldconfig 无 coreclr、~/.dotnet 仅 sentinel/缓存(无 dotnet 二进制/shared/host)；直接执行 /mnt/sdx/dev/docxReport/CrossReportRunner(linux-arm 自包含) RC=0、抽样 834 行，免安装达标。
 
 ## 受阻 / 需外部资源或决策（本环境无法完成，记录待办）
 - [ ] **A3 Univer 真实无头适配器**：现为占位 stub（exit 10）。需 Univer Exchange 服务/授权，外部依赖，暂保留降级链。
