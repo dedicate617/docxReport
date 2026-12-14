@@ -2,8 +2,16 @@ import subprocess
 import shutil
 import platform
 import os
+import threading
+import tempfile
+import time
 from pathlib import Path
 from typing import Optional
+
+# Serialize LibreOffice conversions within this process; each conversion also
+# gets its own UserInstallation profile so external/lingering soffice instances
+# holding the default profile lock cannot degrade the output (blank charts).
+_LO_LOCK = threading.Lock()
 
 class PdfRouter:
     @classmethod
@@ -190,16 +198,37 @@ class PdfRouter:
         if not soffice:
             return False
 
-        try:
-            outdir = str(pdf_path.parent)
-            cmd = [soffice, "--headless", "--convert-to", "pdf", "--outdir", outdir, str(docx_path)]
-            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-            
-            generated_pdf = pdf_path.parent / (docx_path.stem + ".pdf")
-            if generated_pdf.exists() and generated_pdf != pdf_path:
-                shutil.move(str(generated_pdf), str(pdf_path))
+        with _LO_LOCK:
+            for _attempt in range(3):
+                profile = Path(tempfile.mkdtemp(prefix="lo_profile_"))
+                try:
+                    outdir = str(pdf_path.parent)
+                    generated_pdf = pdf_path.parent / (docx_path.stem + ".pdf")
+                    if generated_pdf.exists() and generated_pdf != pdf_path:
+                        generated_pdf.unlink()
+                    cmd = [
+                        soffice,
+                        "-env:UserInstallation=" + profile.as_uri(),
+                        "--headless", "--convert-to", "pdf",
+                        "--outdir", outdir, str(docx_path),
+                    ]
+                    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+                    if generated_pdf.exists() and generated_pdf != pdf_path:
+                        shutil.move(str(generated_pdf), str(pdf_path))
+                    if cls._is_valid_pdf(pdf_path):
+                        return True
+                except Exception:
+                    pass
+                finally:
+                    shutil.rmtree(profile, ignore_errors=True)
+                time.sleep(1)
+            return False
 
-            return pdf_path.exists() and pdf_path.stat().st_size > 0
+    @staticmethod
+    def _is_valid_pdf(pdf_path: Path) -> bool:
+        try:
+            with pdf_path.open("rb") as fh:
+                return pdf_path.stat().st_size > 0 and fh.read(5) == b"%PDF-"
         except Exception:
             return False
 
