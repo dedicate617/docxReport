@@ -7,8 +7,8 @@ echo ===================================================
 
 :: 1. Temp on Z: (C: space is tight); object cache (ccache/clcache) on local fast
 ::    disk so re-runs reuse compiled objects instead of rebuilding from scratch.
-set "REPO_ROOT=%~dp0.."
-cd /d "%REPO_ROOT%"
+cd /d "%~dp0.."
+set "REPO_ROOT=%CD%"
 set "TEMP=%REPO_ROOT%\.tmp"
 set "TMP=%REPO_ROOT%\.tmp"
 set "NUITKA_CACHE_DIR=%SystemDrive%\nuitka_cache"
