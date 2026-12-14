@@ -8,6 +8,12 @@ import shutil
 from pathlib import Path
 
 
+class RunnerError(RuntimeError):
+    def __init__(self, code: int, message: str):
+        super().__init__(f"CrossReportRunner failed (code {code}): {message}")
+        self.code = code
+
+
 class RunnerLauncher:
     @staticmethod
     def get_runner_binary_path(base_dir: Path) -> Path:
@@ -62,7 +68,7 @@ class RunnerLauncher:
 
         if proc.returncode != 0:
             err_msg = stderr.decode('utf-8', errors='ignore')
-            raise RuntimeError(f"CrossReportRunner failed (code {proc.returncode}): {err_msg}")
+            raise RunnerError(proc.returncode, err_msg)
 
         decompressed = gzip.decompress(raw_gzip)
         return json.loads(decompressed.decode('utf-8'))

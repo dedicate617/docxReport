@@ -54,7 +54,15 @@ public class Program
             var payload = new CompactDataPayload { Variables = variables };
 
             using var connection = DbFactory.CreateConnection(connConfig);
-            connection.Open();
+            try
+            {
+                connection.Open();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[Error] Connection failed: {ex.Message}");
+                return 3;
+            }
 
             // Execute Queries
             foreach (var tableDef in reportDef.Tables)
