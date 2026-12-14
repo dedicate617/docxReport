@@ -49,8 +49,46 @@ jobs:
           name: asset-${{ matrix.rid }}
           path: release-assets/*
 
-  release:
+  build-mindreport:
     needs: build-dotnet
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Python dependencies and Nuitka
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r src/MindReport/requirements.txt mammoth nuitka
+
+      - name: Download win-x64 CrossReportRunner
+        uses: actions/download-artifact@v4
+        with:
+          name: asset-win-x64
+          path: runner-asset
+
+      - name: Stage CrossReportRunner.exe for Nuitka embedding
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bin/win-x64 | Out-Null
+          Expand-Archive -Path runner-asset/CrossReportRunner-win-x64.zip -DestinationPath runner-extract -Force
+          Copy-Item runner-extract/CrossReportRunner.exe bin/win-x64/CrossReportRunner.exe -Force
+
+      - name: Build MindReport.exe with Nuitka
+        shell: cmd
+        run: scripts\build_nuitka.bat
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-mindreport
+          path: dist/MindReport.exe
+
+  release:
+    needs: [build-dotnet, build-mindreport]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
