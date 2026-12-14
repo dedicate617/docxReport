@@ -10,12 +10,21 @@ class LazyRowProxy:
 
     def __getattr__(self, name: str) -> Any:
         try:
-            return self._map[name.lower()]
+            value = self._map[name.lower()]
         except KeyError:
             raise AttributeError(f"'LazyRowProxy' has no attribute '{name}'")
+        if value is None:
+            # NULL behaves as Jinja-undefined: `{% if col is defined %}` skips null
+            # columns (e.g. the unioned Message on value rows) and blanks render empty
+            # instead of the literal "None".
+            raise AttributeError(f"'LazyRowProxy' attribute '{name}' is null")
+        return value
 
     def __getitem__(self, item: str) -> Any:
-        return self._map[item.lower()]
+        value = self._map[item.lower()]
+        if value is None:
+            raise KeyError(item)
+        return value
 
     def get(self, key: str, default: Any = None) -> Any:
         return self._map.get(key.lower(), default)
