@@ -29,3 +29,8 @@ build/
 *.onefile-build/
 nuitka-crash-report.xml
 
+# Legacy v1 source & demo inputs (local only, per D12 decision: ignore)
+/MindReport.py
+/mindreport_readme.txt
+/assets/
+

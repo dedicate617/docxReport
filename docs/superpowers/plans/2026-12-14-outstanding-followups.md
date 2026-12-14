@@ -28,7 +28,7 @@
 - [ ] **B5 抽样输出与 LYO.xml/LYO.json 逐字段一致**：需原始生产数据源（现测试库为合成数据），无法比对。
 - [ ] **B6 ARM32/ARM64 50k+ 行峰值内存 ≤80MB / 零磁盘 I/O**：需 ARM 真机或 qemu 压测环境。
 - [ ] **B8 SQL Server/MySQL/Pg/Oracle 真库端到端**：需真实数据库实例。
-- [ ] **D12 未跟踪文件入库决策**：`MindReport.py`(旧v1)/`assets/`(132MB)/`mindreport_readme.txt` 入库 vs LFS vs ignore，需用户决策。
+- [x] **D12 未跟踪文件**：用户决策采用 **ignore**；已加入 .gitignore（/MindReport.py、/mindreport_readme.txt、/assets/）。
 
 ## 实施记录
 - C9=b605a5e；A1/A2/A4/C10=a063847；D11 推送 c337e64..a063847。Python 30 passed、.NET 7 passed。
