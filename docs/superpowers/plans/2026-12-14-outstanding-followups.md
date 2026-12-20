@@ -25,7 +25,7 @@
 
 ## 受阻 / 需外部资源或决策（本环境无法完成，记录待办）
 - [ ] **A3 Univer 真实无头适配器**：现为占位 stub（exit 10）。需 Univer Exchange 服务/授权，外部依赖，暂保留降级链。
-- [x] **B5 降级验证 PASS**：参考行灌 SQLite + EnableSampling=False，6 表列集合对齐 LYO.xml schema、行/字段与 LYO.json 0 差异（null≡缺失，含 Union 3+4=7）。**完整 B5（抽样复算一致）仍需原始 raw 生产库**，待资源。
+- [x] **B5 降级验证 PASS**：参考行灌 SQLite + EnableSampling=False，6 表列集合对齐 LYO.xml schema、行/字段与 LYO.json 0 差异（null≡缺失，含 Union 3+4=7）。**完整 B5（抽样复算一致）仍需原始 raw 生产库**：已枚举 192.167.200.13 全部 36 库（LYO1_LYO_ProcessValue / LYO1_ProcessValue / Header 窗），无 2019-08-12~13 时间窗（batch_001 库为 2019-07-01；其余 08-08/08-15/08-27/08-28），参考 raw 不在本实例，待持有参考批次的服务器/库。
 - [x] **B6 已在 ARM32 真机(192.167.100.188, /mnt/sdx/dev/docxReport)实测**：零磁盘 I/O 达标(new_files=[])；50k 行抽样 834 行峰值 93.07MB、1 行基线 90.29MB → **>80MB 未达标**，下限为自包含单文件运行时/bundle 映射；流式采样已使内存不随 raw 行数增长(50k 仅 +3MB)。用户决策：**接受现状并修订规范**——§7.2 已修订为 ARM32 自包含单文件 ≤100MB（实测 93.07MB 达标），≤80MB 仅适用裁剪/框架依赖形态。ARM64(192.167.8.190, /home/m/work/docxReport, Debian 12 aarch64) 复测：零 IO 达标、50k 行 110.64MB、1 行基线 105.39MB；§7.2 按架构修订 ARM32≤100MB / ARM64≤120MB，均达标。B6 关闭。
 - [x] **B8 SQL Server 真库端到端 PASS**：192.167.200.13:1433/batch_20190828-003，LYO.dsdef 抽样+Union+渲染+LibreOffice PDF（6 页含真实批次曲线 batch_20190828-003）。修复 pipe-gzip 被 SqlClient TLS 警告污染（Console.Out→stderr）。MySQL/Pg/Oracle 仍待实例。
 - [x] **D12 未跟踪文件**：用户决策采用 **ignore**；已加入 .gitignore（/MindReport.py、/mindreport_readme.txt、/assets/）。
