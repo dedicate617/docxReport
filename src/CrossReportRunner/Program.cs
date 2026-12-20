@@ -30,6 +30,13 @@ public class Program
             else if (arg.StartsWith("--export-json=")) exportJson = arg.Substring(14).Trim('"');
         }
 
+        if (outputMode == "pipe-gzip")
+        {
+            // Reserve stdout for the gzip payload; stray driver/console warnings
+            // (e.g. SqlClient TLS notice) must not corrupt the pipe stream.
+            Console.SetOut(Console.Error);
+        }
+
         if (string.IsNullOrEmpty(dsdefPath) || !File.Exists(dsdefPath))
         {
             Console.Error.WriteLine($"[Error] dsdef file invalid: {dsdefPath}");
