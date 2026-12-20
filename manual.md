@@ -510,3 +510,7 @@ print(cat.findall('c:strCache/c:pt', NS)[0].find('c:v', NS).text)  # 2026-10-17 
 `scripts/runMindReportTest.bat` 串联实际测试流程：连通/schema 探针 → 批次/raw 规模探针 → `LYO.dsdef` 抽样+Union 导出 →
 全管线（`linechart=true` + LibreOffice）→ 图表/PDF/数值自动核对。
 密码经环境变量 `MR_DB_PSW` 或交互输入，**不写入脚本/仓库**。
+默认 **pipe-gzip 零磁盘**：查询结果经 stdout gzip 流式消费（`scripts/mrtest_consume.py`），不落地；
+设 `MR_DUMP_JSON=1` 切换调试态，明文 JSON 落盘到 `.tmp\mrtest\*.json`。
+`MR_DSPARA` / `MR_BATCH_NO` / `MR_DSDEF` 可覆盖连接/批次/定义，便于大数据量对照测试。
+200,000 行对照实测：pipe-gzip **7.6s / 0 字节落盘** vs 明文落盘 **15.2s / 78MB**（约 2× 提速、零磁盘 I/O）。
