@@ -477,3 +477,36 @@ print(cat.findall('c:strCache/c:pt', NS)[0].find('c:v', NS).text)  # 2026-10-17 
 * 缺少 `linechart=true` → 产物只有表格、无 Section6 曲线。
 * 仅有 Chrome/Edge 时 PDF 不含曲线；安装 LibreOffice（或 Word/WPS）后自动优先选用，PDF 才含工艺曲线。
 * 参考产物：`output/LYO_lo_chart.pdf`（LibreOffice 渲染，7 页，含 6-1 AFD-1 与 6-2 ProductTemp 两图，横轴为真实批次 RecordTime）。
+
+---
+
+## 八、真实 SQL Server 端到端验证与 pipe-gzip/TLS 注意事项
+
+### 8.1 真库端到端验证结果（2026-12-20）
+
+环境：SQL Server `192.167.200.13:1433`，库 `batch_20190828-003`（批次 `batch_20190828-003`，2019-08-28 10:41:03 起）；
+模板/定义 `assets/BatchManagerDemo/Report/LYO.docx` / `LYO.dsdef`；`-r "BatchNo=batch_20190828-003;linechart=true"`；LibreOffice 导出。
+本地 exe 与 v1.1.3 CI 在线编译 exe 均复验通过。
+
+| 项 | 结果 |
+| :--- | :--- |
+| 连通 / schema | OK，LYO1 各表齐全 |
+| 抽样 + Union | Header 1 / Parameter 4 / Alarm 24 / ProcessValue 3（25 raw → 2 值 + 1 日志）/ ProcessLog 1 |
+| 管线退出码 | 0 |
+| 图表 | `drawings=2`；PDF 6 页 6 图，横轴真实 RecordTime（10:41:05 → 10:42:05） |
+| null 渲染 | 值行真实数值（26/21/38/…），日志行走 message 分支，无 "None" |
+| 产物 | `output/LYO_sqlserver.pdf`、`output/LYO_ci113.pdf` |
+
+### 8.2 pipe-gzip 与 TLS 警告注意事项
+
+* Microsoft.Data.SqlClient 协商到 TLS 1.0/1.1 时会打印“安全警告”。**历史版本该警告写到 stdout**，会污染
+  `--output-mode=pipe-gzip` 的 gzip 流，使消费端报 `Not a gzipped file`。
+* 自 v1.1.3 起 runner 在 pipe-gzip 模式将 `Console.Out` 重定向到 stderr，stdout 仅承载 gzip payload，警告改见 stderr。
+* 自行集成 runner 管道时：**只读 stdout 做 gzip 解压，stderr 仅作诊断**；不要 `2>&1` 合并后再解压。
+* 生产建议 SQL Server 启用 TLS 1.2+ 以消除警告；连接串默认 `TrustServerCertificate=True` 支持自签名证书。
+
+### 8.3 一键复验脚本
+
+`scripts/runMindReportTest.bat` 串联实际测试流程：连通/schema 探针 → 批次/raw 规模探针 → `LYO.dsdef` 抽样+Union 导出 →
+全管线（`linechart=true` + LibreOffice）→ 图表/PDF/数值自动核对。
+密码经环境变量 `MR_DB_PSW` 或交互输入，**不写入脚本/仓库**。
